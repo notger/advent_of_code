@@ -1,4 +1,4 @@
-ids = [parse(Int, line) for line in eachline(joinpath(@__DIR__, "data", "01_data.txt")) if !isempty(strip(line))]
+ids = [parse(Int, line) for line in eachline(joinpath(@__DIR__, "data", "01.txt")) if !isempty(strip(line))]
 
 counts = Dict{Int,Int}()
 for id in ids
