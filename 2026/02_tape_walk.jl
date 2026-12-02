@@ -22,5 +22,7 @@ end
 input = strip(read(joinpath(@__DIR__, "data", "02.txt"), String))
 println(total_distance(input))
 
+# Warning: This solution is not general. It makes use of the fact that we know the ideal ordering
+# beforehand and that for a large sequence, we can assume that nearly all letters are there. It's a hack.
 unique_letters = length(Set(input))
 println(length(input) * 6 - unique_letters)
