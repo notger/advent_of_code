@@ -192,14 +192,7 @@ function solve_part1_with_graph_lib(adjacency)
     corners, edges, inner = classify_nodes(graph, labels)
 
     # The inner node with an equal distance to all four corner nodes.
-    equidistant = equidistant_inner_nodes(graph, index, corners, inner)
-    println()
-    println("Inner nodes with an equal distance to all corners: ", equidistant)
-#=     for node in equidistant
-        distances = [distances_from(graph, index[corner])[index[node]] for corner in corners]
-        println("  node ", node, " is at distance ", distances[1],
-                " from every corner ", corners)
-       end =#
+    return equidistant_inner_nodes(graph, index, corners, inner)
 end
 
 
@@ -208,36 +201,62 @@ end
     by fanning out from p0 and travelling through the graph.
     As in each step, the next point is exactly one unit of distance further away,
     we will eventually get a set of all points of that distance.
-"""
-function bfs_dist(nodes, d0, p0)
-    queue, seen, d = Set([p0]), Set([p0]), 1
-    while d ≤ d0
-        # Get all adjacent nodes to the nodes in the queue:
-        queue = Set(p for q in queue for p in nodes[q] if p ∉ seen)
-        for p in queue
-            push!(seen, p)
-        end
 
-        d += 1
+The node labels are small integers, so the distance of every node is kept in
+a vector that is indexed by the label (a dictionary would work for arbitrary
+labels, but is slower). All neighbours of a node are keys of `nodes` as well.
+"""
+function bfs_dist(nodes::AbstractDict, d0::Integer, p0::Integer)
+    # The distance of every node from p0, -1 means "not visited yet":
+    distance = fill(-1, maximum(keys(nodes)) + 1)
+    distance[p0] = 0
+
+    # Breadth first search with a queue, so that every node is visited once:
+    queue = [p0]
+    head = 1
+    while head ≤ length(queue)
+        node = queue[head]
+        head += 1
+
+        d = distance[node]
+        d ≥ d0 && continue  # nodes further away are of no interest
+        for neighbour in nodes[node]
+            distance[neighbour] ≥ 0 && continue
+            distance[neighbour] = d + 1
+            push!(queue, neighbour)
+        end
     end
-    return queue
+
+    return Set(node for node in queue if distance[node] == d0)
 end
 
 
 """
     The center node is equidistant to the corner nodes and we know the distance:
-    It is half of the length of the rectangle's sides.
+    It is the length of the rectangle's sides minus one.
 """
 function solve_part1_manually(adjacency)
-    graph, index, labels = to_simple_graph(adjacency)
+    # The number of neighbours of a node is its degree, so the nodes can be
+    # classified without building a graph for them.
+    corners = Int[]
+    edge_nodes = Int[]
+    inner = Int[]
+    for (node, neighbours) in adjacency
+        d = length(neighbours)
+        if d == CORNER_DEGREE
+            push!(corners, node)
+        elseif d == EDGE_DEGREE
+            push!(edge_nodes, node)
+        elseif d == INNER_DEGREE
+            push!(inner, node)
+        end
+    end
 
-    corners, edges, inner = classify_nodes(graph, labels)
-
-    d0 = (length(edges) + 4) ÷ 4
+    d0 = (length(edge_nodes) + 4) ÷ 4
 
     # Calculate the sets of points of the correct distance and then create the joint across all sets.
     equidistant_sets = [bfs_dist(adjacency, d0, corner) for corner in corners]
-    println("Part 1, manual solution:", intersect(equidistant_sets...))
+    return intersect(equidistant_sets...)
 end
 
 
@@ -248,9 +267,17 @@ function main()
     adjacency = build_graph(lines)
 
     # Try two different solvers:
-    # Note: the first call also measures the compilation of that code path.
-    time_graph_lib = @elapsed solve_part1_with_graph_lib(adjacency)
-    time_manual = @elapsed solve_part1_manually(adjacency)
+    # The first call of a function also compiles it, so both solvers are run
+    # once as a warm-up before they are measured.
+    solve_part1_with_graph_lib(adjacency)
+    solve_part1_manually(adjacency)
+
+    time_graph_lib = @elapsed (result_graph_lib = solve_part1_with_graph_lib(adjacency))
+    time_manual = @elapsed (result_manual = solve_part1_manually(adjacency))
+
+    println()
+    println("Inner nodes with an equal distance to all corners: ", result_graph_lib)
+    println("Part 1, manual solution: ", result_manual)
 
     println()
     println("Timing:")
