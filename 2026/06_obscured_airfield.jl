@@ -171,19 +171,6 @@ function equidistant_inner_nodes(graph::SimpleGraph, index::Dict{Int,Int},
     return result
 end
 
-"""
-    write_definition(graph, path)
-
-Write the complete definition to `path`, one node per line.
-"""
-function write_definition(graph::Dict{Int,Vector{Int}}, path::AbstractString)
-    open(path, "w") do io
-        for node in sort(collect(keys(graph)))
-            println(io, node, " => ", graph[node])
-        end
-    end
-end
-
 function solve_part1_with_graph_lib(adjacency)
 
     # --- Part 2: the graph itself -------------------------------------------
