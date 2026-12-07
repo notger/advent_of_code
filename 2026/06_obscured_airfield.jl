@@ -197,7 +197,7 @@ corner in (1,1) is picked at random.
 Returns a named tuple with
 
 * `grid`: a matrix with the label of the node in every cell,
-* `positions`: the positions (row, column) of the nodes 1, 2, 3 and 7, in
+* `positions`: the positions (row, column) of the nodes 1, 2, 3 and 2026, in
   that order and
 * `node_positions`: the position of every node.
 """
@@ -365,7 +365,7 @@ function main()
     solve_part2(adjacency)
 
     println()
-    println("Inner nodes with an equal distance to all corners: ", result_graph_lib)
+    println("Part 1, graph solution: ", result_graph_lib)
     println("Part 1, manual solution: ", result_manual)
 
     println()
