@@ -43,6 +43,7 @@
 #
 
 using Graphs
+using Random
 
 # Degrees that define the three kinds of nodes.
 const CORNER_DEGREE = 2
@@ -171,6 +172,81 @@ function equidistant_inner_nodes(graph::SimpleGraph, index::Dict{Int,Int},
     return result
 end
 
+"""
+    recover_grid(adjacency; rng = Random.default_rng())
+
+Recover the coordinates of the nodes in the grid.
+
+The graph is the grid graph of a square grid: every node is connected to its
+horizontal and vertical neighbours, but the coordinates are missing. The four
+corner nodes are the ones with only two neighbours.
+
+The position of a node follows from its distance to the corners. With `A` a
+corner, `B` the corner next to it in its row and `C` the corner next to it in
+its column:
+
+    d(A) + d(B) = 2 * (row - 1) + (side - 1)
+    d(A) + d(C) = 2 * (column - 1) + (side - 1)
+
+The side length of the grid is derived from the distance between two corners
+that are diagonally opposite.
+
+The grid has eight symmetries (four rotations and the reflection), so the
+corner in (1,1) is picked at random.
+
+Returns a named tuple with
+
+* `grid`: a matrix with the label of the node in every cell,
+* `positions`: the positions (row, column) of the nodes 1, 2, 3 and 7, in
+  that order and
+* `node_positions`: the position of every node.
+"""
+function recover_grid(adjacency::Dict{Int,Vector{Int}}; rng::Random.AbstractRNG = Random.default_rng())
+    # The corners of the grid are the nodes with only two neighbours:
+    corners = sort([node for (node, neighbours) in adjacency if length(neighbours) == CORNER_DEGREE])
+    length(corners) == 4 || error("expected 4 corner nodes, got $(length(corners))")
+
+    # The distance of every node to every corner:
+    distance_to = Dict(corner => distances_from(adjacency, corner) for corner in corners)
+
+    # Two corners that are diagonally opposite are twice as far away from each
+    # other as two corners next to each other, which gives the side length:
+    diagonal = maximum(distance_to[a][b] for a in corners for b in corners if a != b)
+    side = diagonal ÷ 2 + 1
+
+    # The corner in (1,1) and the two corners next to it:
+    a = rand(rng, corners)
+    adjacent = [c for c in corners if c != a && distance_to[a][c] == side - 1]
+    length(adjacent) == 2 || error("the corners are not the corners of a grid")
+    # One of the two corners next to `a` is in its row, the other one is in
+    # its column:
+    b, c = shuffle(rng, adjacent)
+
+    # The position of a node follows from its distance to the three corners:
+    grid = zeros(Int, side, side)
+    node_positions = Dict{Int,Tuple{Int,Int}}()
+    for node in keys(adjacency)
+        row = (distance_to[a][node] + distance_to[b][node] - (side - 1)) ÷ 2 + 1
+        column = (distance_to[a][node] + distance_to[c][node] - (side - 1)) ÷ 2 + 1
+        grid[row, column] = node
+        node_positions[node] = (row, column)
+    end
+
+    # Every node must be in a cell of its own and every edge must connect two
+    # cells that are next to each other:
+    all(!iszero, grid) || error("the grid is not filled completely")
+    for (node, neighbours) in adjacency, neighbour in neighbours
+        (row, column) = node_positions[node]
+        (other_row, other_column) = node_positions[neighbour]
+        abs(row - other_row) + abs(column - other_column) == 1 ||
+            error("the nodes $node and $neighbour are not next to each other")
+    end
+
+    return (grid = grid,
+            positions = [node_positions[node] for node in (1, 2, 3, 2026)],
+            node_positions = node_positions)
+end
+
 function solve_part1_with_graph_lib(adjacency)
 
     # --- Part 2: the graph itself -------------------------------------------
@@ -184,37 +260,51 @@ end
 
 
 """
-    Calculates the nodes in `nodes` which have the distance `d0` to `p0`,
-    by fanning out from p0 and travelling through the graph.
-    As in each step, the next point is exactly one unit of distance further away,
-    we will eventually get a set of all points of that distance.
+    distances_from(nodes, source; max_distance = typemax(Int)) -> Dict{Int,Int}
 
-The node labels are small integers, so the distance of every node is kept in
-a vector that is indexed by the label (a dictionary would work for arbitrary
-labels, but is slower). All neighbours of a node are keys of `nodes` as well.
+The distance of every node from `source`, computed with a breadth first search.
+
+With `max_distance` the search stops at that distance, the nodes that are
+further away are not visited at all.
+
+The node labels are small integers, so the distances are kept in a vector that
+is indexed by the label (a dictionary would work for arbitrary labels, but is
+slower). All neighbours of a node are keys of `nodes` as well.
 """
-function bfs_dist(nodes::AbstractDict, d0::Integer, p0::Integer)
-    # The distance of every node from p0, -1 means "not visited yet":
+function distances_from(nodes::AbstractDict, source::Integer;
+                        max_distance::Integer = typemax(Int))
+    # The distance of every node from source, -1 means "not visited yet":
     distance = fill(-1, maximum(keys(nodes)) + 1)
-    distance[p0] = 0
+    distance[source] = 0
 
     # Breadth first search with a queue, so that every node is visited once:
-    queue = [p0]
+    queue = [source]
     head = 1
     while head ≤ length(queue)
         node = queue[head]
         head += 1
 
-        d = distance[node]
-        d ≥ d0 && continue  # nodes further away are of no interest
+        distance[node] ≥ max_distance && continue
         for neighbour in nodes[node]
             distance[neighbour] ≥ 0 && continue
-            distance[neighbour] = d + 1
+            distance[neighbour] = distance[node] + 1
             push!(queue, neighbour)
         end
     end
 
-    return Set(node for node in queue if distance[node] == d0)
+    return Dict(node => distance[node] for node in queue)
+end
+
+
+"""
+    Calculates the nodes in `nodes` which have the distance `d0` to `p0`,
+    by fanning out from p0 and travelling through the graph.
+    As in each step, the next point is exactly one unit of distance further away,
+    we will eventually get a set of all points of that distance.
+"""
+function bfs_dist(nodes::AbstractDict, d0::Integer, p0::Integer)
+    distance = distances_from(nodes, p0; max_distance = d0)
+    return Set(node for (node, d) in distance if d == d0)
 end
 
 
@@ -247,6 +337,16 @@ function solve_part1_manually(adjacency)
 end
 
 
+function solve_part2(adjacency)
+    grid = recover_grid(adjacency)
+
+    println("Part 2: the grid of the nodes")
+    println("  side length: ", size(grid.grid, 1))
+    println("  positions of the nodes 1, 2, 3 and 7: ", grid.positions)
+    return grid
+end
+
+
 function main()
     # Load the data:
     path = joinpath(@__DIR__, "data", "06.txt")
@@ -262,6 +362,8 @@ function main()
     time_graph_lib = @elapsed (result_graph_lib = solve_part1_with_graph_lib(adjacency))
     time_manual = @elapsed (result_manual = solve_part1_manually(adjacency))
 
+    solve_part2(adjacency)
+
     println()
     println("Inner nodes with an equal distance to all corners: ", result_graph_lib)
     println("Part 1, manual solution: ", result_manual)
@@ -273,4 +375,6 @@ function main()
 end
 
 
-main()
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
+end
